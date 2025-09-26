@@ -2,9 +2,35 @@ package main
 
 import (
 	"booking-app/helper"
+	"database/sql"
 	"fmt"
 	"time"
+
+	_ "github.com/lib/pq"
 )
+
+var db *sql.DB
+
+func initDB() {
+	var err error
+	connStr := "postgres://admin:secret@localhost:5433/bookingdb?sslmode=disable"
+	db, err = sql.Open("postgres", connStr)
+	if err != nil {
+		panic(err)
+	}
+
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS bookings (
+        id SERIAL PRIMARY KEY,
+        first_name TEXT,
+        last_name TEXT,
+        email TEXT,
+        tickets INT
+    )`)
+	if err != nil {
+		panic(err)
+	}
+
+}
 
 var conferenceName = "Go Conference"
 
@@ -21,7 +47,7 @@ type UserData struct {
 }
 
 func main() {
-
+	initDB()
 	greetUsers()
 
 	for {
@@ -66,11 +92,23 @@ func greetUsers() {
 }
 
 func getFirstNames() []string {
-	firstNames := []string{}
-	for _, booking := range bookings {
-		firstNames = append(firstNames, booking.firstName)
-
+	rows, err := db.Query("SELECT first_name FROM bookings")
+	if err != nil {
+		fmt.Println("Error reading bookings:", err)
+		return []string{}
 	}
+	defer rows.Close()
+
+	firstNames := []string{}
+	for rows.Next() {
+		var firstName string
+		rows.Scan(&firstName)
+		firstNames = append(firstNames, firstName)
+	}
+	// for _, booking := range bookings {
+	// 	firstNames = append(firstNames, booking.firstName)
+
+	// }
 	return firstNames
 }
 
@@ -99,14 +137,21 @@ func bookTicket(userTickets uint, firstName string, lastName string, email strin
 	remainingTickets = remainingTickets - userTickets
 
 	// create map for a user
-	var userData = UserData{
-		firstName:       firstName,
-		lastName:        lastName,
-		email:           email,
-		numberOfTickets: userTickets,
+	// var userData = UserData{
+	// 	firstName:       firstName,
+	// 	lastName:        lastName,
+	// 	email:           email,
+	// 	numberOfTickets: userTickets,
+	// }
+
+	_, err := db.Exec("INSERT INTO bookings (first_name, last_name, email, tickets) VALUES ($1, $2, $3, $4)",
+		firstName, lastName, email, userTickets)
+	if err != nil {
+		fmt.Println("Error saving booking:", err)
+		return
 	}
 
-	bookings = append(bookings, userData)
+	// bookings = append(bookings, userData)
 	fmt.Printf("List of bookings is %v\n", bookings)
 
 	fmt.Printf("Thank you %v %v for booking %v tickets. You will receive a confirmation email at %v.\n", firstName, lastName, userTickets, email)
